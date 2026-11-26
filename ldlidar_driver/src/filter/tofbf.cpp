@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file tofbf.cpp
  * @author LDRobot (support@ldrobot.com)
  * @brief  LiDAR near-range filtering algorithm
@@ -34,6 +34,7 @@ Tofbf::Tofbf(int speed, LDType type) {
   {
     case LDType::LD_06:
     case LDType::LD_19:
+    case LDType::STL_50B2:
       intensity_low_ = 15;
       intensity_single_ = 220;
       scan_frequency_ = 4500;

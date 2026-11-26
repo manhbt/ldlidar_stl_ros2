@@ -38,6 +38,7 @@ enum class LDType {
   STL_06P,
   STL_26,
   STL_27L,
+  STL_50B2,
 };
 
 enum class LidarStatus {

@@ -80,6 +80,7 @@ void LiPkg::SetProductType(LDType type_number) {
   switch (type_number) {
     case LDType::LD_06:
     case LDType::LD_19:
+    case LDType::STL_50B2:
       measure_point_frequence_ = 4500;
       break;
     case LDType::STL_06P:

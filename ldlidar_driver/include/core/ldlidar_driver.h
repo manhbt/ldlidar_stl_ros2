@@ -150,6 +150,7 @@ class LDLidarDriver {
   std::string sdk_version_number_;
   static bool is_ok_;
   bool is_start_flag_;
+  LDType product_type_;
   std::function<uint64_t(void)> register_get_timestamp_handle_;
   LiPkg* comm_pkg_;
   SerialInterfaceLinux* comm_serial_;

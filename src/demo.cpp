@@ -83,6 +83,8 @@ int main(int argc, char **argv) {
     type_name = ldlidar::LDType::LD_19;
   } else if (product_name == "LDLiDAR_STL27L") {
     type_name = ldlidar::LDType::STL_27L;
+  } else if (product_name == "LDLiDAR_STL50B2") {
+    type_name = ldlidar::LDType::STL_50B2;
   } else {
     RCLCPP_ERROR(node->get_logger(), "Error, input <product_name> is illegal.");
     exit(EXIT_FAILURE);
@@ -99,7 +101,8 @@ int main(int argc, char **argv) {
     exit(EXIT_FAILURE);
   }
 
-  if (ldlidarnode->WaitLidarCommConnect(3000)) {
+  int64_t comm_timeout_ms = (type_name == ldlidar::LDType::STL_50B2) ? 5000 : 3000;
+  if (ldlidarnode->WaitLidarCommConnect(comm_timeout_ms)) {
     RCLCPP_INFO(node->get_logger(), "ldlidar communication is normal.");
   } else {
     RCLCPP_ERROR(node->get_logger(), "ldlidar communication is abnormal.");

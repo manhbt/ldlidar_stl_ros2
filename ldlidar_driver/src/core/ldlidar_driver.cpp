@@ -27,6 +27,7 @@ bool LDLidarDriver::is_ok_ = false;
 LDLidarDriver::LDLidarDriver() 
   : sdk_version_number_("v3.0.3"),
     is_start_flag_(false),
+    product_type_(LDType::NO_VERSION),
     register_get_timestamp_handle_(nullptr),
     comm_pkg_(new LiPkg()),
     comm_serial_(new SerialInterfaceLinux()),
@@ -83,12 +84,25 @@ bool LDLidarDriver::Start(LDType product_name,
   comm_pkg_->ClearDataProcessStatus();
   comm_pkg_->RegisterTimestampGetFunctional(register_get_timestamp_handle_);
   comm_pkg_->SetProductType(product_name);
+  product_type_ = product_name;
 
   if (COMM_SERIAL_MODE == comm_mode) {
     comm_serial_->SetReadCallback(std::bind(&LiPkg::CommReadCallback, comm_pkg_, std::placeholders::_1, std::placeholders::_2));
     if (!(comm_serial_->Open(serial_port_name, serial_baudrate))) {
       LD_LOG_ERROR("serial is not open:%s", serial_port_name.c_str());
       return false;
+    }
+    if (product_name == LDType::STL_50B2) {
+      // STL-50B2 boots into sleep mode and requires an explicit start motor command
+      usleep(50000);
+      const uint8_t start_cmd[8] = {0x54, 0xA0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x5E};
+      uint32_t tx_len = 0;
+      if (!comm_serial_->WriteToIo(start_cmd, sizeof(start_cmd), &tx_len) || tx_len != sizeof(start_cmd)) {
+        LD_LOG_ERROR("STL-50B2 send start command failed.","");
+        comm_serial_->Close();
+        return false;
+      }
+      LDS_LOG_INFO("STL-50B2 send start command success.","");
     }
   } else {
     LD_LOG_ERROR("input <comm_mode> value is not \"ldlidar::COMM_SERIAL_MODE\"","");
@@ -206,6 +220,14 @@ bool LDLidarDriver::Stop(void) {
     return true;
   }
 
+  if (product_type_ == LDType::STL_50B2 && comm_serial_->IsOpened()) {
+    // Put STL-50B2 back into sleep mode before closing the serial port
+    const uint8_t stop_cmd[8] = {0x54, 0xA1, 0x04, 0x00, 0x00, 0x00, 0x00, 0x4A};
+    uint32_t tx_len = 0;
+    comm_serial_->WriteToIo(stop_cmd, sizeof(stop_cmd), &tx_len);
+    usleep(20000);
+  }
+
   comm_serial_->Close(); 
   comm_tcp_network_->CloseSocket();
   comm_udp_network_->CloseSocket();
@@ -219,11 +241,20 @@ bool LDLidarDriver::Stop(void) {
 
 bool LDLidarDriver::WaitLidarCommConnect(int64_t timeout) {
   auto last_time = std::chrono::steady_clock::now();
+  auto last_retry_time = last_time;
 
   bool is_recvflag = false;
   do {
     if (comm_pkg_->GetLidarPowerOnCommStatus()) {
       is_recvflag = true;
+    } else if (product_type_ == LDType::STL_50B2 && comm_serial_->IsOpened()) {
+      auto now = std::chrono::steady_clock::now();
+      if (std::chrono::duration_cast<std::chrono::milliseconds>(now - last_retry_time).count() >= 1000) {
+        const uint8_t start_cmd[8] = {0x54, 0xA0, 0x04, 0x00, 0x00, 0x00, 0x00, 0x5E};
+        uint32_t tx_len = 0;
+        comm_serial_->WriteToIo(start_cmd, sizeof(start_cmd), &tx_len);
+        last_retry_time = now;
+      }
     }
     usleep(1000);
   } while (!is_recvflag && (std::chrono::duration_cast<std::chrono::milliseconds>(
